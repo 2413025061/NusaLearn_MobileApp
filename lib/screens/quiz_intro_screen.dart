@@ -234,6 +234,7 @@ class _QuizIntroScreenState extends State<QuizIntroScreen> {
         });
       },
       selectedColor: isDark ? AppColors.accent : AppColors.primary,
+      checkmarkColor: isDark ? Colors.black87 : Colors.white,
       backgroundColor: isDark ? AppColors.surfaceDark : Colors.white,
       labelStyle: TextStyle(
         fontSize: 12.5,

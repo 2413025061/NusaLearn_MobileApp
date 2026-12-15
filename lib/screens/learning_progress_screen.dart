@@ -598,9 +598,13 @@ class _LearningProgressScreenState extends State<LearningProgressScreen> with Si
           ),
         ],
       ),
-      child: ListTile(
-        onTap: onTap,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(14),
+        clipBehavior: Clip.antiAlias,
+        child: ListTile(
+          onTap: onTap,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
         leading: ClipRRect(
           borderRadius: BorderRadius.circular(10),
           child: SizedBox(
@@ -664,8 +668,9 @@ class _LearningProgressScreenState extends State<LearningProgressScreen> with Si
           ),
         ),
       ),
-    );
-  }
+    ),
+  );
+}
 
   Widget _buildBadgesTab(bool isDark) {
     final badges = _badges;
