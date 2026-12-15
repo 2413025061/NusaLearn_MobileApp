@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../constants/app_colors.dart';
 import '../data/app_data.dart';
+import '../services/database_service.dart';
 import '../services/storage_service.dart';
 import 'culture_detail_screen.dart';
 import 'hero_detail_screen.dart';
@@ -16,6 +17,9 @@ class _LearningProgressScreenState extends State<LearningProgressScreen> with Si
   late TabController _tabController;
   Set<String> _learnedCultures = {};
   Set<String> _learnedHeroes = {};
+  int _highScore = 0;
+  int _bookmarksCount = 0;
+  int _notesCount = 0;
   bool _isLoading = true;
 
   String _cultureFilter = 'Semua'; // 'Semua', 'Selesai', 'Belum'
@@ -24,7 +28,7 @@ class _LearningProgressScreenState extends State<LearningProgressScreen> with Si
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
+    _tabController = TabController(length: 3, vsync: this);
     _loadAllProgress();
   }
 
@@ -37,14 +41,64 @@ class _LearningProgressScreenState extends State<LearningProgressScreen> with Si
   Future<void> _loadAllProgress() async {
     final cultures = await StorageService.getLearnedCultures();
     final heroes = await StorageService.getLearnedHeroes();
+    final highScore = await StorageService.getHighScore();
+    final counts = await DatabaseService.getTableCounts();
     if (mounted) {
       setState(() {
         _learnedCultures = cultures;
         _learnedHeroes = heroes;
+        _highScore = highScore;
+        _bookmarksCount = counts['bookmarks'] ?? 0;
+        _notesCount = counts['study_notes'] ?? 0;
         _isLoading = false;
       });
     }
   }
+
+  List<_AchievementBadge> get _badges => [
+        _AchievementBadge(
+          title: 'Langkah Pertama',
+          desc: 'Menyelesaikan bacaan materi pertamamu.',
+          icon: Icons.flag_rounded,
+          color: const Color(0xFF2E7D32),
+          unlocked: (_learnedCultures.length + _learnedHeroes.length) >= 1,
+        ),
+        _AchievementBadge(
+          title: 'Penjelajah Budaya',
+          desc: 'Membaca minimal 10 provinsi budaya Indonesia.',
+          icon: Icons.explore_rounded,
+          color: const Color(0xFF1565C0),
+          unlocked: _learnedCultures.length >= 10,
+        ),
+        _AchievementBadge(
+          title: 'Pengagum Pahlawan',
+          desc: 'Membaca minimal 10 biografi pahlawan nasional.',
+          icon: Icons.military_tech_rounded,
+          color: const Color(0xFFE65100),
+          unlocked: _learnedHeroes.length >= 10,
+        ),
+        _AchievementBadge(
+          title: 'Kolektor Favorit',
+          desc: 'Menyimpan minimal 3 materi ke daftar favorit.',
+          icon: Icons.bookmark_rounded,
+          color: const Color(0xFFD97706),
+          unlocked: _bookmarksCount >= 3,
+        ),
+        _AchievementBadge(
+          title: 'Rajin Mencatat',
+          desc: 'Menulis catatan belajarmu sendiri.',
+          icon: Icons.edit_note_rounded,
+          color: const Color(0xFF7B1FA2),
+          unlocked: _notesCount >= 1,
+        ),
+        _AchievementBadge(
+          title: 'Juara Kuis 100',
+          desc: 'Meraih skor sempurna 100 pada sesi kuis.',
+          icon: Icons.emoji_events_rounded,
+          color: const Color(0xFFC62828),
+          unlocked: _highScore >= 100,
+        ),
+      ];
 
   String _getLevelTitle(double percentage) {
     if (percentage >= 0.8) return 'Mahaguru Nusantara 👑';
@@ -316,11 +370,15 @@ class _LearningProgressScreenState extends State<LearningProgressScreen> with Si
                     indicatorColor: isDark ? AppColors.accent : AppColors.primary,
                     labelColor: isDark ? AppColors.accent : AppColors.primary,
                     unselectedLabelColor: isDark ? AppColors.textSecondaryDark : AppColors.textSecondary,
+                    labelStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                    unselectedLabelStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+                    labelPadding: const EdgeInsets.symmetric(horizontal: 4),
                     indicatorWeight: 3,
                     indicatorSize: TabBarIndicatorSize.tab,
                     tabs: [
                       Tab(text: 'Budaya ($learnedCulturesCount/$totalCultures)'),
                       Tab(text: 'Pahlawan ($learnedHeroesCount/$totalHeroes)'),
+                      Tab(text: 'Lencana (${_badges.where((b) => b.unlocked).length}/${_badges.length})'),
                     ],
                   ),
                 ),
@@ -334,6 +392,7 @@ class _LearningProgressScreenState extends State<LearningProgressScreen> with Si
                     children: [
                       _buildCulturesTab(isDark),
                       _buildHeroesTab(isDark),
+                      _buildBadgesTab(isDark),
                     ],
                   ),
                 ),
@@ -607,4 +666,114 @@ class _LearningProgressScreenState extends State<LearningProgressScreen> with Si
       ),
     );
   }
+
+  Widget _buildBadgesTab(bool isDark) {
+    final badges = _badges;
+    return ListView.builder(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
+      itemCount: badges.length,
+      itemBuilder: (context, index) {
+        final badge = badges[index];
+        return Container(
+          margin: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: isDark ? AppColors.surfaceDark : Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: badge.unlocked
+                  ? badge.color.withOpacity(0.6)
+                  : (isDark ? AppColors.borderDark : Colors.black.withOpacity(0.06)),
+              width: badge.unlocked ? 1.5 : 1,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: isDark ? Colors.black26 : Colors.black.withOpacity(0.03),
+                blurRadius: 8,
+                offset: const Offset(0, 3),
+              ),
+            ],
+          ),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: badge.unlocked
+                      ? badge.color.withOpacity(isDark ? 0.25 : 0.14)
+                      : Colors.grey.withOpacity(0.15),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  badge.icon,
+                  size: 26,
+                  color: badge.unlocked ? badge.color : Colors.grey,
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      badge.title,
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.bold,
+                        color: badge.unlocked
+                            ? (isDark ? AppColors.textPrimaryDark : AppColors.textPrimary)
+                            : Colors.grey,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      badge.desc,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: badge.unlocked
+                      ? const Color(0xFF2E7D32).withOpacity(0.15)
+                      : Colors.grey.withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  badge.unlocked ? 'Tercapai' : 'Terkunci',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    color: badge.unlocked ? const Color(0xFF2E7D32) : Colors.grey,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _AchievementBadge {
+  final String title;
+  final String desc;
+  final IconData icon;
+  final Color color;
+  final bool unlocked;
+
+  const _AchievementBadge({
+    required this.title,
+    required this.desc,
+    required this.icon,
+    required this.color,
+    required this.unlocked,
+  });
 }

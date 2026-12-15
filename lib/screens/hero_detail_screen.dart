@@ -5,6 +5,7 @@ import '../models/hero_model.dart';
 import '../services/database_service.dart';
 import '../services/sound_service.dart';
 import '../services/storage_service.dart';
+import '../services/tts_service.dart';
 import '../widgets/study_notes_section.dart';
 
 class HeroDetailScreen extends StatefulWidget {
@@ -35,6 +36,7 @@ class _HeroDetailScreenState extends State<HeroDetailScreen> {
 
   @override
   void dispose() {
+    TtsService.stop();
     _readTimer?.cancel();
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
@@ -344,13 +346,74 @@ class _HeroDetailScreenState extends State<HeroDetailScreen> {
                   const SizedBox(height: 20),
 
                   // Peran Penting / Perjuangan
-                  Text(
-                    'Peran Penting & Perjuangan',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: isDark ? AppColors.accent : AppColors.primary,
-                    ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Peran Penting & Perjuangan',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                            color: isDark ? AppColors.accent : AppColors.primary,
+                          ),
+                        ),
+                      ),
+                      ValueListenableBuilder<bool>(
+                        valueListenable: TtsService.isSpeakingNotifier,
+                        builder: (context, isSpeaking, _) {
+                          final isThisSpeaking = isSpeaking &&
+                              TtsService.activeItemIdNotifier.value == 'hero_${item.id}';
+                          return InkWell(
+                            onTap: () {
+                              SoundService.playClick();
+                              TtsService.toggleSpeak(
+                                itemId: 'hero_${item.id}',
+                                text: '${item.title}. ${item.info}. ${item.desc}. Fakta menarik: ${item.fakta}',
+                              );
+                            },
+                            borderRadius: BorderRadius.circular(20),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                              decoration: BoxDecoration(
+                                color: isThisSpeaking
+                                    ? AppColors.accent
+                                    : (isDark ? AppColors.surfaceDark : Colors.white),
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(
+                                  color: isDark ? AppColors.accent : AppColors.primary,
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    isThisSpeaking
+                                        ? Icons.stop_circle_rounded
+                                        : Icons.volume_up_rounded,
+                                    size: 16,
+                                    color: isThisSpeaking
+                                        ? Colors.black87
+                                        : (isDark ? AppColors.accent : AppColors.primary),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    isThisSpeaking ? 'Hentikan' : 'Dengarkan',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.bold,
+                                      color: isThisSpeaking
+                                          ? Colors.black87
+                                          : (isDark ? AppColors.accent : AppColors.primary),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 8),
                   Container(

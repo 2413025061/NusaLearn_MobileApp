@@ -5,15 +5,18 @@ import 'constants/app_theme.dart';
 import 'services/theme_service.dart';
 import 'services/sound_service.dart';
 import 'services/database_service.dart';
+import 'services/tts_service.dart';
 import 'screens/splash_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   
-  // Inisialisasi tema tersimpan, audio, dan basis data lokal SQLite
+  // Inisialisasi tema tersimpan, audio, basis data lokal SQLite, dan TTS
   await ThemeService.init();
   await SoundService.init();
   await DatabaseService.init();
+  // Inisialisasi TTS tanpa memblokir startup UI apabila engine TTS lambat merespons.
+  TtsService.init();
 
   runApp(const NusaLearnApp());
 }

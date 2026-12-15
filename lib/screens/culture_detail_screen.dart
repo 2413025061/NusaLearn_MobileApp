@@ -10,6 +10,7 @@ import '../models/culture_model.dart';
 import '../services/database_service.dart';
 import '../services/sound_service.dart';
 import '../services/storage_service.dart';
+import '../services/tts_service.dart';
 import '../widgets/study_notes_section.dart';
 
 class CultureDetailScreen extends StatefulWidget {
@@ -44,6 +45,7 @@ class _CultureDetailScreenState extends State<CultureDetailScreen> {
 
   @override
   void dispose() {
+    TtsService.stop();
     _readTimer?.cancel();
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
@@ -324,13 +326,75 @@ class _CultureDetailScreenState extends State<CultureDetailScreen> {
                     ],
                   ),
                   const SizedBox(height: 18),
-                  Text(
-                    'Mengenal Daerah',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: isDark ? AppColors.accent : AppColors.primary,
-                    ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Mengenal Daerah',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: isDark ? AppColors.accent : AppColors.primary,
+                        ),
+                      ),
+                      ValueListenableBuilder<bool>(
+                        valueListenable: TtsService.isSpeakingNotifier,
+                        builder: (context, isSpeaking, _) {
+                          final isThisSpeaking = isSpeaking &&
+                              TtsService.activeItemIdNotifier.value == 'culture_${item.id}';
+                          return InkWell(
+                            onTap: () {
+                              SoundService.playClick();
+                              final detailsText = item.details
+                                  .map((d) => '${d.title}: ${d.content}')
+                                  .join('. ');
+                              TtsService.toggleSpeak(
+                                itemId: 'culture_${item.id}',
+                                text: 'Provinsi ${item.title}, wilayah ${item.region}. ${item.desc}. $detailsText',
+                              );
+                            },
+                            borderRadius: BorderRadius.circular(20),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                              decoration: BoxDecoration(
+                                color: isThisSpeaking
+                                    ? AppColors.accent
+                                    : (isDark ? AppColors.surfaceDark : Colors.white),
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(
+                                  color: isDark ? AppColors.accent : AppColors.primary,
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    isThisSpeaking
+                                        ? Icons.stop_circle_rounded
+                                        : Icons.volume_up_rounded,
+                                    size: 16,
+                                    color: isThisSpeaking
+                                        ? Colors.black87
+                                        : (isDark ? AppColors.accent : AppColors.primary),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    isThisSpeaking ? 'Hentikan' : 'Dengarkan',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.bold,
+                                      color: isThisSpeaking
+                                          ? Colors.black87
+                                          : (isDark ? AppColors.accent : AppColors.primary),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 8),
                   Text(
