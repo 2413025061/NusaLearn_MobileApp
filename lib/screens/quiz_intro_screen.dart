@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../constants/app_colors.dart';
+import '../services/database_service.dart';
 import '../services/storage_service.dart';
 import '../services/sound_service.dart';
 import 'quiz_play_screen.dart';
@@ -13,6 +14,7 @@ class QuizIntroScreen extends StatefulWidget {
 
 class _QuizIntroScreenState extends State<QuizIntroScreen> {
   int _highScore = 0;
+  String _selectedCategory = 'semua'; // 'semua', 'budaya', 'pahlawan'
 
   @override
   void initState() {
@@ -120,7 +122,29 @@ class _QuizIntroScreenState extends State<QuizIntroScreen> {
                 ],
               ),
 
-              const SizedBox(height: 36),
+              const SizedBox(height: 22),
+
+              Text(
+                'Pilih Kategori Soal',
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.bold,
+                  color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                alignment: WrapAlignment.center,
+                children: [
+                  _buildCategoryChip('semua', 'Semua Materi', isDark),
+                  _buildCategoryChip('budaya', 'Khusus Budaya', isDark),
+                  _buildCategoryChip('pahlawan', 'Khusus Pahlawan', isDark),
+                ],
+              ),
+
+              const SizedBox(height: 28),
 
               // Tombol Mulai Quiz
               SizedBox(
@@ -130,7 +154,9 @@ class _QuizIntroScreenState extends State<QuizIntroScreen> {
                     SoundService.playClick();
                     Navigator.pushReplacement(
                       context,
-                      MaterialPageRoute(builder: (context) => const QuizPlayScreen()),
+                      MaterialPageRoute(
+                        builder: (context) => QuizPlayScreen(category: _selectedCategory),
+                      ),
                     );
                   },
                   style: ElevatedButton.styleFrom(
@@ -157,6 +183,30 @@ class _QuizIntroScreenState extends State<QuizIntroScreen> {
                 ),
               ),
 
+              const SizedBox(height: 12),
+
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: () => _showQuizHistoryModal(isDark),
+                  icon: const Icon(Icons.history_rounded, size: 20),
+                  label: const Text(
+                    'Lihat Riwayat Kuis',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: isDark ? AppColors.accent : AppColors.primary,
+                    side: BorderSide(
+                      color: isDark ? AppColors.accent.withOpacity(0.7) : AppColors.primary.withOpacity(0.6),
+                    ),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(30),
+                    ),
+                  ),
+                ),
+              ),
+
               const SizedBox(height: 16),
               Text(
                 'Setiap jawaban benar bernilai 10 poin',
@@ -169,6 +219,182 @@ class _QuizIntroScreenState extends State<QuizIntroScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildCategoryChip(String key, String label, bool isDark) {
+    final isSelected = _selectedCategory == key;
+    return ChoiceChip(
+      label: Text(label),
+      selected: isSelected,
+      onSelected: (_) {
+        SoundService.playClick();
+        setState(() {
+          _selectedCategory = key;
+        });
+      },
+      selectedColor: isDark ? AppColors.accent : AppColors.primary,
+      backgroundColor: isDark ? AppColors.surfaceDark : Colors.white,
+      labelStyle: TextStyle(
+        fontSize: 12.5,
+        fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+        color: isSelected
+            ? (isDark ? Colors.black87 : Colors.white)
+            : (isDark ? AppColors.textSecondaryDark : AppColors.textSecondary),
+      ),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(
+          color: isSelected
+              ? (isDark ? AppColors.accent : AppColors.primary)
+              : (isDark ? AppColors.borderDark : Colors.black12),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showQuizHistoryModal(bool isDark) async {
+    SoundService.playClick();
+    final history = await DatabaseService.getQuizHistory(limit: 20);
+    if (!mounted) return;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) {
+        final bg = isDark ? AppColors.surfaceDark : Colors.white;
+        final textPrimary = isDark ? AppColors.textPrimaryDark : AppColors.textPrimary;
+        final textSecondary = isDark ? AppColors.textSecondaryDark : AppColors.textSecondary;
+
+        return Container(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(ctx).size.height * 0.72,
+          ),
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 44,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: Colors.grey.withOpacity(0.35),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'Riwayat Sesi Kuis',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: isDark ? AppColors.accent : AppColors.primary,
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    icon: Icon(Icons.close_rounded, color: textSecondary),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              if (history.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 32),
+                  child: Column(
+                    children: [
+                      Icon(Icons.history_toggle_off_rounded, size: 48, color: textSecondary),
+                      const SizedBox(height: 10),
+                      Text(
+                        'Belum ada riwayat kuis tersimpan.\nAyo mainkan kuis pertamamu!',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 13, color: textSecondary),
+                      ),
+                    ],
+                  ),
+                )
+              else
+                Flexible(
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: history.length,
+                    separatorBuilder: (context, index) => const SizedBox(height: 8),
+                    itemBuilder: (_, idx) {
+                      final item = history[idx];
+                      final score = item['score'] as int? ?? 0;
+                      final correct = item['correct_answers'] as int? ?? 0;
+                      final total = item['total_questions'] as int? ?? 10;
+                      final cat = item['category'] as String? ?? 'semua';
+                      final playedAt = DateTime.tryParse(item['played_at'] as String? ?? '');
+                      final dateLabel = playedAt != null
+                          ? '${playedAt.day.toString().padLeft(2, '0')}/${playedAt.month.toString().padLeft(2, '0')} • ${playedAt.hour.toString().padLeft(2, '0')}:${playedAt.minute.toString().padLeft(2, '0')}'
+                          : '-';
+                      final catLabel = cat == 'budaya'
+                          ? 'Budaya'
+                          : (cat == 'pahlawan' ? 'Pahlawan' : 'Semua Materi');
+
+                      return Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: isDark ? AppColors.backgroundDark : const Color(0xFFF8FAFC),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: isDark ? AppColors.borderDark : Colors.black.withOpacity(0.06),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            CircleAvatar(
+                              backgroundColor: score >= 70
+                                  ? const Color(0xFF2E7D32).withOpacity(0.15)
+                                  : Colors.orange.withOpacity(0.15),
+                              child: Text(
+                                '$score',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 13,
+                                  color: score >= 70 ? const Color(0xFF2E7D32) : Colors.orange[800],
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Kategori: $catLabel',
+                                    style: TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.bold,
+                                      color: textPrimary,
+                                    ),
+                                  ),
+                                  Text(
+                                    'Benar $correct dari $total soal • $dateLabel',
+                                    style: TextStyle(fontSize: 11.5, color: textSecondary),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 

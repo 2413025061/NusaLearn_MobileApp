@@ -2,8 +2,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../constants/app_colors.dart';
 import '../models/hero_model.dart';
+import '../services/database_service.dart';
 import '../services/sound_service.dart';
 import '../services/storage_service.dart';
+import '../widgets/study_notes_section.dart';
 
 class HeroDetailScreen extends StatefulWidget {
   final HeroItem item;
@@ -22,6 +24,7 @@ class _HeroDetailScreenState extends State<HeroDetailScreen> {
   int _elapsedSeconds = 0;
   bool _hasScrolledEnough = false;
   bool _isLearned = false;
+  bool _isBookmarked = false;
 
   @override
   void initState() {
@@ -40,9 +43,11 @@ class _HeroDetailScreenState extends State<HeroDetailScreen> {
 
   Future<void> _initReadingState() async {
     final learned = await StorageService.isHeroLearned(widget.item.id);
+    final bookmarked = await DatabaseService.isBookmarked('hero', widget.item.id);
     if (!mounted) return;
     setState(() {
       _isLearned = learned;
+      _isBookmarked = bookmarked;
     });
 
     if (!learned) {
@@ -95,6 +100,25 @@ class _HeroDetailScreenState extends State<HeroDetailScreen> {
         ),
       );
     }
+  }
+
+  Future<void> _toggleBookmark() async {
+    SoundService.playClick();
+    final newState = await DatabaseService.toggleBookmark('hero', widget.item.id);
+    if (!mounted) return;
+    setState(() {
+      _isBookmarked = newState;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          newState ? 'Ditambahkan ke Favorit.' : 'Dihapus dari Favorit.',
+        ),
+        duration: const Duration(milliseconds: 1400),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+    );
   }
 
   Future<void> _handleLearnedBadgeTap() async {
@@ -158,6 +182,21 @@ class _HeroDetailScreenState extends State<HeroDetailScreen> {
               ),
             ),
             actions: [
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8.0),
+                child: CircleAvatar(
+                  backgroundColor: Colors.black.withOpacity(0.4),
+                  child: IconButton(
+                    tooltip: _isBookmarked ? 'Hapus dari Favorit' : 'Simpan ke Favorit',
+                    icon: Icon(
+                      _isBookmarked ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
+                      color: _isBookmarked ? AppColors.accent : Colors.white,
+                      size: 22,
+                    ),
+                    onPressed: _toggleBookmark,
+                  ),
+                ),
+              ),
               Padding(
                 padding: const EdgeInsets.all(8.0),
                 child: CircleAvatar(
@@ -394,6 +433,14 @@ class _HeroDetailScreenState extends State<HeroDetailScreen> {
                         ),
                       ],
                     ),
+                  ),
+
+                  const SizedBox(height: 20),
+
+                  StudyNotesSection(
+                    itemType: 'hero',
+                    itemId: item.id,
+                    itemTitle: item.title,
                   ),
 
                   const SizedBox(height: 24),

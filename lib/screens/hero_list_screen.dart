@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../constants/app_colors.dart';
 import '../data/app_data.dart';
 import '../models/hero_model.dart';
+import '../services/database_service.dart';
 import '../services/storage_service.dart';
 import 'hero_detail_screen.dart';
 
@@ -15,9 +16,10 @@ class HeroListScreen extends StatefulWidget {
 class _HeroListScreenState extends State<HeroListScreen> {
   String _searchQuery = '';
   String _selectedRegion = 'Semua';
-  String _statusFilter = 'Semua'; // 'Semua', 'Selesai', 'Belum'
+  String _statusFilter = 'Semua'; // 'Semua', 'Selesai', 'Belum', 'Favorit'
   final TextEditingController _searchController = TextEditingController();
   Set<String> _learnedIds = {};
+  Set<String> _bookmarkedIds = {};
 
   @override
   void initState() {
@@ -27,9 +29,11 @@ class _HeroListScreenState extends State<HeroListScreen> {
 
   Future<void> _loadProgress() async {
     final learned = await StorageService.getLearnedHeroes();
+    final bookmarked = await DatabaseService.getBookmarkedIds('hero');
     if (mounted) {
       setState(() {
         _learnedIds = learned;
+        _bookmarkedIds = bookmarked;
       });
     }
   }
@@ -46,6 +50,8 @@ class _HeroListScreenState extends State<HeroListScreen> {
         matchesStatus = _learnedIds.contains(item.id);
       } else if (_statusFilter == 'Belum') {
         matchesStatus = !_learnedIds.contains(item.id);
+      } else if (_statusFilter == 'Favorit') {
+        matchesStatus = _bookmarkedIds.contains(item.id);
       }
 
       return matchesQuery && matchesRegion && matchesStatus;
@@ -202,16 +208,18 @@ class _HeroListScreenState extends State<HeroListScreen> {
             ),
           ),
 
-          // Filter Status Belajar Chips (Semua, Selesai, Belum)
+          // Filter Status Belajar Chips (Semua, Selesai, Belum, Favorit)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
             child: Row(
               children: [
                 _buildStatusFilterChip('Semua', 'Semua ($totalCount)', isDark),
-                const SizedBox(width: 8),
+                const SizedBox(width: 6),
                 _buildStatusFilterChip('Selesai', 'Selesai ($learnedCount)', isDark),
-                const SizedBox(width: 8),
+                const SizedBox(width: 6),
                 _buildStatusFilterChip('Belum', 'Belum (${totalCount - learnedCount})', isDark),
+                const SizedBox(width: 6),
+                _buildStatusFilterChip('Favorit', 'Favorit (${_bookmarkedIds.length})', isDark),
               ],
             ),
           ),
@@ -318,7 +326,8 @@ class _HeroListScreenState extends State<HeroListScreen> {
                     itemBuilder: (context, index) {
                       final item = items[index];
                       final isLearned = _learnedIds.contains(item.id);
-                      return _buildHeroCard(context, item, isLearned, isDark);
+                      final isBookmarked = _bookmarkedIds.contains(item.id);
+                      return _buildHeroCard(context, item, isLearned, isBookmarked, isDark);
                     },
                   ),
           ),
@@ -366,7 +375,13 @@ class _HeroListScreenState extends State<HeroListScreen> {
     );
   }
 
-  Widget _buildHeroCard(BuildContext context, HeroItem item, bool isLearned, bool isDark) {
+  Widget _buildHeroCard(
+    BuildContext context,
+    HeroItem item,
+    bool isLearned,
+    bool isBookmarked,
+    bool isDark,
+  ) {
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -449,6 +464,25 @@ class _HeroListScreenState extends State<HeroListScreen> {
                   ),
                 ],
               ),
+
+              // Badge Indikator Favorit
+              if (isBookmarked)
+                Positioned(
+                  top: 8,
+                  left: 8,
+                  child: Container(
+                    padding: const EdgeInsets.all(5),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withOpacity(0.55),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.bookmark_rounded,
+                      color: AppColors.accent,
+                      size: 16,
+                    ),
+                  ),
+                ),
 
               // Badge Indikator Selesai Dipelajari
               if (isLearned)

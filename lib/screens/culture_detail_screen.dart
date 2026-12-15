@@ -7,8 +7,10 @@ import 'package:webview_flutter/webview_flutter.dart';
 import '../constants/app_colors.dart';
 import '../data/culture_media_links.dart';
 import '../models/culture_model.dart';
+import '../services/database_service.dart';
 import '../services/sound_service.dart';
 import '../services/storage_service.dart';
+import '../widgets/study_notes_section.dart';
 
 class CultureDetailScreen extends StatefulWidget {
   final CultureItem item;
@@ -28,6 +30,7 @@ class _CultureDetailScreenState extends State<CultureDetailScreen> {
   int _elapsedSeconds = 0;
   bool _hasScrolledEnough = false;
   bool _isLearned = false;
+  bool _isBookmarked = false;
 
   bool get _allDetailsViewed =>
       widget.item.details.every((d) => _viewedDetailTitles.contains(d.title));
@@ -49,9 +52,11 @@ class _CultureDetailScreenState extends State<CultureDetailScreen> {
 
   Future<void> _initReadingState() async {
     final learned = await StorageService.isCultureLearned(widget.item.id);
+    final bookmarked = await DatabaseService.isBookmarked('culture', widget.item.id);
     if (!mounted) return;
     setState(() {
       _isLearned = learned;
+      _isBookmarked = bookmarked;
       if (learned) {
         for (final d in widget.item.details) {
           _viewedDetailTitles.add(d.title);
@@ -111,6 +116,25 @@ class _CultureDetailScreenState extends State<CultureDetailScreen> {
         ),
       );
     }
+  }
+
+  Future<void> _toggleBookmark() async {
+    SoundService.playClick();
+    final newState = await DatabaseService.toggleBookmark('culture', widget.item.id);
+    if (!mounted) return;
+    setState(() {
+      _isBookmarked = newState;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          newState ? 'Ditambahkan ke Favorit.' : 'Dihapus dari Favorit.',
+        ),
+        duration: const Duration(milliseconds: 1400),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+    );
   }
 
   Future<void> _handleLearnedBadgeTap() async {
@@ -185,6 +209,21 @@ class _CultureDetailScreenState extends State<CultureDetailScreen> {
               ),
             ),
             actions: [
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8.0),
+                child: CircleAvatar(
+                  backgroundColor: Colors.black.withOpacity(0.4),
+                  child: IconButton(
+                    tooltip: _isBookmarked ? 'Hapus dari Favorit' : 'Simpan ke Favorit',
+                    icon: Icon(
+                      _isBookmarked ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
+                      color: _isBookmarked ? AppColors.accent : Colors.white,
+                      size: 22,
+                    ),
+                    onPressed: _toggleBookmark,
+                  ),
+                ),
+              ),
               Padding(
                 padding: const EdgeInsets.all(8.0),
                 child: CircleAvatar(
@@ -328,6 +367,12 @@ class _CultureDetailScreenState extends State<CultureDetailScreen> {
                   ),
                   const SizedBox(height: 12),
                   ...item.details.map((detail) => _buildInteractiveDetailCard(detail, isDark)),
+                  const SizedBox(height: 16),
+                  StudyNotesSection(
+                    itemType: 'culture',
+                    itemId: item.id,
+                    itemTitle: item.title,
+                  ),
                   const SizedBox(height: 24),
                 ],
               ),
@@ -695,18 +740,25 @@ class _CultureMediaModalState extends State<_CultureMediaModal> {
     WebViewController? controller;
     if (online && widget.isTari && _danceVideoId != null) {
       final videoId = _danceVideoId!;
-      controller = WebViewController()
-        ..setJavaScriptMode(JavaScriptMode.unrestricted)
-        ..setBackgroundColor(Colors.black)
-        ..setUserAgent(
-          'Mozilla/5.0 (Linux; Android 14; Pixel 7a) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36',
-        )
-        ..loadRequest(
-          Uri.parse(
-            'https://www.youtube.com/embed/$videoId?autoplay=1&playsinline=1&rel=0',
-          ),
-          headers: const {'Referer': 'https://nusalearn.app/'},
-        );
+      if (kIsWeb) {
+        controller = WebViewController()
+          ..loadRequest(
+            Uri.parse('https://www.youtube.com/embed/$videoId?autoplay=1&rel=0'),
+          );
+      } else {
+        controller = WebViewController()
+          ..setJavaScriptMode(JavaScriptMode.unrestricted)
+          ..setBackgroundColor(Colors.black)
+          ..setUserAgent(
+            'Mozilla/5.0 (Linux; Android 14; Pixel 7a) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36',
+          )
+          ..loadRequest(
+            Uri.parse(
+              'https://www.youtube.com/embed/$videoId?autoplay=1&playsinline=1&rel=0',
+            ),
+            headers: const {'Referer': 'https://nusalearn.app/'},
+          );
+      }
     }
 
     setState(() {

@@ -3,12 +3,15 @@ import 'package:flutter/material.dart';
 import '../constants/app_colors.dart';
 import '../data/app_data.dart';
 import '../models/quiz_model.dart';
+import '../services/database_service.dart';
 import '../services/storage_service.dart';
 import '../services/sound_service.dart';
 import 'quiz_result_screen.dart';
 
 class QuizPlayScreen extends StatefulWidget {
-  const QuizPlayScreen({super.key});
+  final String category;
+
+  const QuizPlayScreen({super.key, this.category = 'semua'});
 
   @override
   State<QuizPlayScreen> createState() => _QuizPlayScreenState();
@@ -31,7 +34,10 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
   }
 
   void _initQuiz() {
-    final shuffled = List<QuizQuestion>.from(AppData.questions)..shuffle();
+    final pool = widget.category == 'semua'
+        ? AppData.questions
+        : AppData.questions.where((q) => q.category == widget.category).toList();
+    final shuffled = List<QuizQuestion>.from(pool)..shuffle();
     _sessionQuestions = shuffled.take(10).toList();
     _currentIndex = 0;
     _score = 0;
@@ -196,6 +202,12 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
       _startTimerForQuestion();
     } else {
       await StorageService.saveScore(_score);
+      await DatabaseService.insertQuizHistory(
+        category: widget.category,
+        totalQuestions: _sessionQuestions.length,
+        correctAnswers: _correctCount,
+        score: _score,
+      );
       if (mounted) {
         Navigator.pushReplacement(
           context,
