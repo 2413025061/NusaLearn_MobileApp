@@ -4,14 +4,16 @@ import 'constants/app_colors.dart';
 import 'constants/app_theme.dart';
 import 'services/theme_service.dart';
 import 'services/sound_service.dart';
+import 'services/database_service.dart';
 import 'screens/splash_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   
-  // Inisialisasi tema tersimpan (Light / Dark)
+  // Inisialisasi tema tersimpan, audio, dan basis data lokal SQLite
   await ThemeService.init();
   await SoundService.init();
+  await DatabaseService.init();
 
   runApp(const NusaLearnApp());
 }

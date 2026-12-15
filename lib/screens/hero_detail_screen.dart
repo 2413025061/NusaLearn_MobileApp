@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../constants/app_colors.dart';
 import '../models/hero_model.dart';
+import '../services/sound_service.dart';
 import '../services/storage_service.dart';
 
 class HeroDetailScreen extends StatefulWidget {
@@ -13,43 +15,121 @@ class HeroDetailScreen extends StatefulWidget {
 }
 
 class _HeroDetailScreenState extends State<HeroDetailScreen> {
+  static const int _requiredReadSeconds = 8;
+
+  final ScrollController _scrollController = ScrollController();
+  Timer? _readTimer;
+  int _elapsedSeconds = 0;
+  bool _hasScrolledEnough = false;
   bool _isLearned = false;
 
   @override
   void initState() {
     super.initState();
-    _markAndCheckLearned();
+    _scrollController.addListener(_onScroll);
+    _initReadingState();
   }
 
-  Future<void> _markAndCheckLearned() async {
-    await StorageService.markHeroAsLearned(widget.item.id);
-    if (mounted) {
-      setState(() {
-        _isLearned = true;
+  @override
+  void dispose() {
+    _readTimer?.cancel();
+    _scrollController.removeListener(_onScroll);
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _initReadingState() async {
+    final learned = await StorageService.isHeroLearned(widget.item.id);
+    if (!mounted) return;
+    setState(() {
+      _isLearned = learned;
+    });
+
+    if (!learned) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _checkScrollExtent());
+      _readTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+        if (!mounted) {
+          timer.cancel();
+          return;
+        }
+        setState(() {
+          _elapsedSeconds++;
+        });
+        _checkScrollExtent();
+        _tryCompleteReading();
       });
     }
   }
 
-  Future<void> _toggleLearned() async {
-    await StorageService.toggleHeroLearned(widget.item.id);
-    final status = await StorageService.isHeroLearned(widget.item.id);
-    if (mounted) {
+  void _onScroll() {
+    _checkScrollExtent();
+    _tryCompleteReading();
+  }
+
+  void _checkScrollExtent() {
+    if (_hasScrolledEnough || !_scrollController.hasClients) return;
+    final pos = _scrollController.position;
+    if (pos.maxScrollExtent <= 24 || pos.pixels >= pos.maxScrollExtent * 0.70) {
       setState(() {
-        _isLearned = status;
+        _hasScrolledEnough = true;
+      });
+    }
+  }
+
+  Future<void> _tryCompleteReading() async {
+    if (_isLearned) return;
+    if (_elapsedSeconds >= _requiredReadSeconds && _hasScrolledEnough) {
+      _readTimer?.cancel();
+      await StorageService.markHeroAsLearned(widget.item.id);
+      SoundService.playClick();
+      if (!mounted) return;
+      setState(() {
+        _isLearned = true;
       });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            _isLearned
-                ? '✅ Ditandai sudah dipelajari!'
-                : '⏳ Ditandai belum dipelajari.',
-          ),
-          duration: const Duration(milliseconds: 1500),
+          content: const Text('Biografi selesai dibaca & ditandai dipelajari!'),
+          duration: const Duration(seconds: 2),
           behavior: SnackBarBehavior.floating,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         ),
       );
     }
+  }
+
+  Future<void> _handleLearnedBadgeTap() async {
+    if (!_isLearned) {
+      final remaining = (_requiredReadSeconds - _elapsedSeconds).clamp(0, _requiredReadSeconds);
+      final msg = remaining > 0
+          ? 'Baca biografi minimal $remaining detik lagi & gulir ke bawah untuk menandai selesai.'
+          : 'Gulir layar ke bawah sampai selesai membaca untuk menandai selesai.';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(msg),
+          duration: const Duration(seconds: 2),
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        ),
+      );
+      return;
+    }
+
+    await StorageService.toggleHeroLearned(widget.item.id);
+    final status = await StorageService.isHeroLearned(widget.item.id);
+    if (!mounted) return;
+    setState(() {
+      _isLearned = status;
+      _elapsedSeconds = 0;
+      _hasScrolledEnough = false;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: const Text('Ditandai belum dipelajari.'),
+        duration: const Duration(milliseconds: 1500),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+    );
   }
 
   @override
@@ -60,6 +140,7 @@ class _HeroDetailScreenState extends State<HeroDetailScreen> {
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: CustomScrollView(
+        controller: _scrollController,
         slivers: [
           // Sliver App Bar with Hero Image
           SliverAppBar(
@@ -82,13 +163,13 @@ class _HeroDetailScreenState extends State<HeroDetailScreen> {
                 child: CircleAvatar(
                   backgroundColor: Colors.black.withOpacity(0.4),
                   child: IconButton(
-                    tooltip: _isLearned ? 'Selesai dipelajari' : 'Tandai selesai',
+                    tooltip: _isLearned ? 'Selesai dipelajari' : 'Sedang membaca',
                     icon: Icon(
-                      _isLearned ? Icons.check_circle_rounded : Icons.check_circle_outline_rounded,
+                      _isLearned ? Icons.check_circle_rounded : Icons.menu_book_rounded,
                       color: _isLearned ? AppColors.accent : Colors.white,
                       size: 22,
                     ),
-                    onPressed: _toggleLearned,
+                    onPressed: _handleLearnedBadgeTap,
                   ),
                 ),
               ),
@@ -216,48 +297,7 @@ class _HeroDetailScreenState extends State<HeroDetailScreen> {
                         ),
                         const SizedBox(height: 10),
                         // Status Progres Belajar Pill
-                        InkWell(
-                          onTap: _toggleLearned,
-                          borderRadius: BorderRadius.circular(20),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                            decoration: BoxDecoration(
-                              color: _isLearned
-                                  ? const Color(0xFF2E7D32).withOpacity(isDark ? 0.3 : 0.15)
-                                  : Colors.grey.withOpacity(0.15),
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(
-                                color: _isLearned ? const Color(0xFF2E7D32) : Colors.grey,
-                                width: 1,
-                              ),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  _isLearned
-                                      ? Icons.check_circle_rounded
-                                      : Icons.radio_button_unchecked_rounded,
-                                  size: 15,
-                                  color: _isLearned
-                                      ? (isDark ? const Color(0xFF81C784) : const Color(0xFF2E7D32))
-                                      : (isDark ? Colors.grey[400] : Colors.grey[700]),
-                                ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  _isLearned ? 'Selesai Dipelajari' : 'Belum Dipelajari (Ketuk untuk menandai)',
-                                  style: TextStyle(
-                                    color: _isLearned
-                                        ? (isDark ? const Color(0xFFA5D6A7) : const Color(0xFF1B5E20))
-                                        : (isDark ? Colors.grey[300] : Colors.grey[800]),
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
+                        _buildReadingStatusPill(isDark),
                       ],
                     ),
                   ),
@@ -362,6 +402,72 @@ class _HeroDetailScreenState extends State<HeroDetailScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildReadingStatusPill(bool isDark) {
+    final remaining = (_requiredReadSeconds - _elapsedSeconds).clamp(0, _requiredReadSeconds);
+    final String label;
+    if (_isLearned) {
+      label = 'Selesai Dipelajari';
+    } else if (remaining > 0) {
+      label = 'Membaca (${remaining}d)...';
+    } else {
+      label = 'Gulir ke bawah untuk selesai';
+    }
+
+    return InkWell(
+      onTap: _handleLearnedBadgeTap,
+      borderRadius: BorderRadius.circular(20),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 250),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: _isLearned
+              ? const Color(0xFF2E7D32).withOpacity(isDark ? 0.3 : 0.15)
+              : AppColors.primary.withOpacity(isDark ? 0.22 : 0.08),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: _isLearned
+                ? const Color(0xFF2E7D32)
+                : (isDark ? AppColors.accent.withOpacity(0.6) : AppColors.primary.withOpacity(0.45)),
+            width: 1,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (_isLearned)
+              Icon(
+                Icons.check_circle_rounded,
+                size: 15,
+                color: isDark ? const Color(0xFF81C784) : const Color(0xFF2E7D32),
+              )
+            else
+              SizedBox(
+                width: 13,
+                height: 13,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  value: (_elapsedSeconds / _requiredReadSeconds).clamp(0.0, 1.0),
+                  color: isDark ? AppColors.accent : AppColors.primary,
+                  backgroundColor: Colors.grey.withOpacity(0.25),
+                ),
+              ),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                color: _isLearned
+                    ? (isDark ? const Color(0xFFA5D6A7) : const Color(0xFF1B5E20))
+                    : (isDark ? AppColors.accentLight : AppColors.primaryDark),
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

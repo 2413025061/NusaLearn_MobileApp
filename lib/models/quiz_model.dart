@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 class QuizQuestion {
   final int id;
   final String question;
@@ -14,6 +16,27 @@ class QuizQuestion {
     required this.explanation,
     required this.category,
   });
+
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'question': question,
+        'options_json': jsonEncode(options),
+        'answer_index': answerIndex,
+        'explanation': explanation,
+        'category': category,
+      };
+
+  factory QuizQuestion.fromMap(Map<String, dynamic> map) {
+    final rawOptions = jsonDecode(map['options_json'] as String? ?? '[]') as List<dynamic>;
+    return QuizQuestion(
+      id: map['id'] as int,
+      question: map['question'] as String,
+      options: rawOptions.map((e) => e.toString()).toList(),
+      answerIndex: map['answer_index'] as int,
+      explanation: map['explanation'] as String,
+      category: map['category'] as String,
+    );
+  }
 }
 
 class QuizResult {
